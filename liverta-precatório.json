@@ -1,0 +1,407 @@
+{
+  "name": "ChatGuru → DB → Drive → Pipefy (Sem Planilha)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "97a0d301-94c3-400c-af43-c76b09cb26eb",
+        "options": {}
+      },
+      "id": "874e1625-77ce-4a6d-b482-8e1ebfb24c73",
+      "name": "Webhook Chat Guru",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [ 112, 128 ],
+      "webhookId": "97a0d301-94c3-400c-af43-c76b09cb26eb"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst campos = body.campos_personalizados || body;\nconst nome = (campos.NOME_COMPLETO || campos.nome_completo || body.nome || '').trim();\nconst cpfRaw = String(campos.CPF || campos.cpf || '').trim();\nconst cpfDigits = cpfRaw.replace(/\\D/g, '');\nconst cpfFormatted = cpfDigits.length >= 11 ? cpfDigits.replace(/(\\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : cpfRaw;\nconst folderName = nome && cpfFormatted ? `${nome} - ${cpfFormatted}` : nome || 'Cliente';\nconst numeroProcesso = campos.NUMERO_DO_PROCESSO || campos.numero_do_processo || '';\nconst enteDevedor = campos.ENTE_DEVEDOR || campos.ente_devedor || '';\nconst tribunalEmissor = campos.TRIBUNAL_EMISSOR || campos.tribunal_emissor || '';\nconst valorCausa = campos.VALOR_DA_CAUSA ?? campos.valor_da_causa ?? '';\nconst honorariosContratuais = campos.HONORARIOS_CONTRATUAIS_R ?? campos.honorarios_contratuais_r ?? '';\nconst honorariosSucumbenciais = campos.HONORARIOS_SUCUMBENCIAIS_R ?? campos.honorarios_sucumbenciais_r ?? '';\nconst etapaProcesso = campos.ETAPA_DO_PROCESSO || campos.etapa_do_processo || '';\nconst telefone = campos.TELEFONE ?? campos.telefone ?? body.celular ?? '';\nconst linkChatGpt = campos.Link_ChatGpt_relatorio || campos.ANALISE_IA || '';\nconst ondeValorEncontrado = campos.ONDE_O_VALOR_FOI_ENCONTRADO || '';\n\nconst hoje = new Date();\nconst dd = String(hoje.getDate()).padStart(2, '0');\nconst mm = String(hoje.getMonth() + 1).padStart(2, '0');\nconst yyyy = hoje.getFullYear();\nconst dataQualificacao = dd + '/' + mm + '/' + yyyy;\n\nconst rootFolderId = '1xx9LI7E30_XCaG4MZwdYqZ5o6khhvfci';\n\nreturn [{\n  json: {\n    nome,\n    cpf: cpfFormatted,\n    cpf_limpo: cpfDigits,\n    folderName,\n    numeroProcesso,\n    enteDevedor,\n    tribunalEmissor,\n    valorCausa,\n    honorariosContratuais,\n    honorariosSucumbenciais,\n    etapaProcesso,\n    telefone,\n    linkChatGpt,\n    ondeValorEncontrado,\n    dataQualificacao,\n    rootFolderId\n  }\n}];"
+      },
+      "id": "dadf0289-346a-4f66-8c30-81f99bd73b3a",
+      "name": "Preparar Dados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 336, 128 ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pipefy.com/graphql",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer eyJhbGciOiJIUzUxMiJ9.eyJpc3MiOiJQaXBlZnkiLCJpYXQiOjE3NzAxNDY1MjAsImp0aSI6Ijg2MDhiN2JlLTAzYmUtNDJiOS05Y2QwLTU1ZDcyZjUzNGY0MSIsInN1YiI6MzA3NDA4NzE1LCJ1c2VyIjp7ImlkIjozMDc0MDg3MTUsImVtYWlsIjoicm9kcmlnby5icmFuZGFvQGxpYmVydGFwcmVjYXRvcmlvLmNvbS5iciJ9LCJ1c2VyX3R5cGUiOiJhdXRoZW50aWNhdGVkIn0.qQ3VnugIxSG99i8bciETPwYAJ3B66Shows-wPr7jebNsd9JcezOQClOEGP-TtFSKHwowu4N-cmE3fcteLE8AVw" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"query\": \"query { table_records(table_id: \\\"306973342\\\", search: {title: \\\"{{ $json.cpf_limpo }}\\\"}) { edges { node { id title } } } }\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [ 560, 128 ],
+      "id": "api-consulta-db",
+      "name": "Consulta Pipefy DB"
+    },
+    {
+      "parameters": {
+        "dataType": "number",
+        "value1": "={{ $json.data.table_records.edges.length }}",
+        "rules": {
+          "rules": [
+            { "operation": "equal", "value2": 0 },
+            { "operation": "larger", "value2": 0 }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [ 780, 128 ],
+      "id": "switch-db",
+      "name": "Cliente Existe?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pipefy.com/graphql",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer eyJhbGciOiJIUzUxMiJ9.eyJpc3MiOiJQaXBlZnkiLCJpYXQiOjE3NzAxNDY1MjAsImp0aSI6Ijg2MDhiN2JlLTAzYmUtNDJiOS05Y2QwLTU1ZDcyZjUzNGY0MSIsInN1YiI6MzA3NDA4NzE1LCJ1c2VyIjp7ImlkIjozMDc0MDg3MTUsImVtYWlsIjoicm9kcmlnby5icmFuZGFvQGxpYmVydGFwcmVjYXRvcmlvLmNvbS5iciJ9LCJ1c2VyX3R5cGUiOiJhdXRoZW50aWNhdGVkIn0.qQ3VnugIxSG99i8bciETPwYAJ3B66Shows-wPr7jebNsd9JcezOQClOEGP-TtFSKHwowu4N-cmE3fcteLE8AVw" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"query\": \"mutation { createTableRecord(input: { table_id: \\\"306973342\\\", fields_attributes: [ {field_id: \\\"cpf\\\", field_value: \\\"{{ $('Preparar Dados').first().json.cpf_limpo }}\\\"} ] }) { table_record { id } } }\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [ 1000, 20 ],
+      "id": "api-criar-db",
+      "name": "Criar Cliente DB"
+    },
+    {
+      "parameters": { "mode": "passThrough" },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [ 1200, 128 ],
+      "id": "merge-db",
+      "name": "Merge DB"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Preparar Dados').first().json;\nconst queryResult = $('Consulta Pipefy DB').first().json;\nconst createResult = $('Criar Cliente DB').first()?.json;\n\nlet dbRecordId = \"\";\nif (queryResult.data && queryResult.data.table_records.edges.length > 0) {\n  dbRecordId = queryResult.data.table_records.edges[0].node.id;\n} else if (createResult && createResult.data) {\n  dbRecordId = createResult.data.createTableRecord.table_record.id;\n}\n\nreturn [{\n  json: {\n    ...prev,\n    dbRecordId\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 1400, 128 ],
+      "id": "b4b457c9-b38d-4946-9694-88627dfe2ad8",
+      "name": "Juntar Dados + Linha"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "={{ \"'\" + $json.rootFolderId + \"' in parents\" }}",
+        "returnAll": true
+      },
+      "id": "8e2f191d-38f7-490e-b3c3-c8b8cbc059ce",
+      "name": "Drive - Listar Raiz",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [ 1620, 128 ],
+      "credentials": { "googleDriveOAuth2Api": { "id": "PeCnFB1tlQ4RoVte", "name": "Google Drive account" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "const folders = $input.all();\nconst prev = $('Juntar Dados + Linha').first().json;\nconst templateName = '1 - Modelos';\nconst folderName = prev.folderName;\nlet templateFolderId = null;\nlet clientFolderId = null;\nfor (const item of folders) {\n  const name = (item.json.name || '').trim();\n  if (name === templateName) templateFolderId = item.json.id;\n  if (name === folderName) clientFolderId = item.json.id;\n}\nif (!templateFolderId) throw new Error('Pasta modelo não encontrada.');\nreturn [{ json: { ...prev, templateFolderId, clientFolderId, clientParentId: prev.rootFolderId, needCreateClient: !clientFolderId } }];"
+      },
+      "id": "a2953aef-5478-4a76-951a-88a7e9e59623",
+      "name": "IDs Modelo e Cliente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 1840, 128 ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [ { "value1": "={{ $json.needCreateClient }}", "value2": true } ]
+        }
+      },
+      "id": "01ee4f49-296c-44f0-856f-07bbbd31af6e",
+      "name": "Criar Pasta Cliente?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [ 2060, 128 ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $json.folderName }}",
+        "driveId": { "value": "My Drive", "mode": "list" },
+        "folderId": { "value": "={{ $json.clientParentId }}", "mode": "id" }
+      },
+      "id": "37162b28-1c6a-4386-8149-74b193c4fc78",
+      "name": "Drive - Criar Pasta Cliente",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [ 2280, 20 ],
+      "credentials": { "googleDriveOAuth2Api": { "id": "PeCnFB1tlQ4RoVte", "name": "Google Drive account" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('IDs Modelo e Cliente').first().json;\nconst folder = $input.first().json;\nreturn [{ json: { ...prev, clientFolderId: folder.id, needCreateClient: false } }];"
+      },
+      "id": "36d6f9d3-77f7-4738-b098-ea1f32a8aa48",
+      "name": "Após Criar Pasta Cliente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 2480, 20 ]
+    },
+    {
+      "parameters": { "mode": "passThrough" },
+      "id": "7094ed57-43bf-4b3f-a610-941d3f66548a",
+      "name": "Juntar clientFolderId",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [ 2680, 128 ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "={{ \"'\" + $json.clientFolderId + \"' in parents\" }}",
+        "returnAll": true
+      },
+      "id": "b1fca910-b6b7-4037-9db6-320821f8f3c2",
+      "name": "Drive - Listar Pasta Cliente",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [ 2880, 128 ],
+      "credentials": { "googleDriveOAuth2Api": { "id": "PeCnFB1tlQ4RoVte", "name": "Google Drive account" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "const folders = $input.all();\nconst prev = $('Juntar clientFolderId').first().json;\nconst processFolderName = `${prev.nome} - ${prev.cpf} - ${prev.numeroProcesso}`;\nlet processFolderId = null;\nfor (const item of folders) {\n  if ((item.json.name || '').trim() === processFolderName) { processFolderId = item.json.id; break; }\n}\nreturn [{ json: { ...prev, processFolderName, processFolderId, needCreateProcess: !processFolderId } }];"
+      },
+      "id": "a79721df-c171-4b36-8f79-3b092fbb7fa8",
+      "name": "Verificar Pasta Processo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 3080, 128 ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [ { "value1": "={{ $json.needCreateProcess }}", "value2": true } ]
+        }
+      },
+      "id": "f19fde79-3f9f-47b9-be8f-13f09a48798f",
+      "name": "Criar Pasta Processo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [ 3280, 128 ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $json.processFolderName }}",
+        "driveId": { "value": "My Drive", "mode": "list" },
+        "folderId": { "value": "={{ $json.clientFolderId }}", "mode": "id" }
+      },
+      "id": "749d4273-ca36-4891-ae21-c0d93b0b4f0c",
+      "name": "Drive - Criar Subpasta Processo",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [ 3500, 20 ],
+      "credentials": { "googleDriveOAuth2Api": { "id": "PeCnFB1tlQ4RoVte", "name": "Google Drive account" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Verificar Pasta Processo').first().json;\nconst folder = $input.first().json;\nconst driveLink = 'https://drive.google.com/drive/folders/' + (folder.id || '');\nreturn [{ json: { ...prev, processFolderId: folder.id, driveLink } }];"
+      },
+      "id": "fa0e5bc1-f35a-4b82-b9cd-0f83f76a6c9f",
+      "name": "Após Criar Subpasta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 3700, 20 ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $input.first().json;\nconst driveLink = `https://drive.google.com/drive/folders/${prev.processFolderId}`;\nreturn [{ json: { ...prev, driveLink } }];"
+      },
+      "id": "23879352-4637-4006-aa4c-7216d5888a4a",
+      "name": "Usar Pasta Existente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 3500, 220 ]
+    },
+    {
+      "parameters": { "mode": "passThrough" },
+      "id": "unify-drive-link",
+      "name": "Unificar Link Drive",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [ 3900, 128 ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "='1rRbbdmwfTfhO5qEqqVHPYgO-mBO5a37Y' in parents and mimeType != 'application/vnd.google-apps.folder'",
+        "returnAll": true
+      },
+      "id": "ba81f1b5-643d-479e-836b-98b78ea54516",
+      "name": "Drive - Listar Modelos",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [ 4140, 20 ],
+      "credentials": { "googleDriveOAuth2Api": { "id": "PeCnFB1tlQ4RoVte", "name": "Google Drive account" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Unificar Link Drive').first().json;\nconst nome = prev.nome || '';\nconst cpf = prev.cpf || '';\nconst numeroProcesso = prev.numeroProcesso || '';\nconst processFolderId = prev.processFolderId;\nconst substituicao = `${nome} - ${cpf} - ${numeroProcesso}`;\nconst items = $input.all();\nconst result = [];\nfor (const item of items) {\n  const originalName = item.json.name || '';\n  let newName = originalName.replace(/\\[modelo\\]/gi, substituicao).replace(/\\[MODELO\\]/gi, substituicao).replace(/- modelo/gi, `- ${substituicao}`).replace(/modelo -/gi, `${substituicao} -`);\n  if (newName === originalName) {\n    const ext = originalName.lastIndexOf('.') > 0 ? originalName.substring(originalName.lastIndexOf('.')) : '';\n    const base = originalName.lastIndexOf('.') > 0 ? originalName.substring(0, originalName.lastIndexOf('.')) : originalName;\n    newName = `${substituicao} - ${base}${ext}`;\n  }\n  result.push({ json: { fileId: item.json.id, newName, processFolderId } });\n}\nreturn result;"
+      },
+      "id": "78d598ca-c1b8-42ef-815e-498fdd620c2e",
+      "name": "Preparar Nome Arquivos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [ 4340, 20 ]
+    },
+    {
+      "parameters": {
+        "operation": "copy",
+        "fileId": { "value": "={{ $json.fileId }}", "mode": "id" },
+        "name": "={{ $json.newName }}",
+        "sameFolder": false,
+        "driveId": { "value": "My Drive", "mode": "list" },
+        "folderId": { "value": "={{ $json.processFolderId }}", "mode": "id" }
+      },
+      "id": "b0910606-e6f9-4b26-b07e-f7ecd0978f53",
+      "name": "Drive - Copiar Modelos",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [ 4540, 20 ],
+      "credentials": { "googleDriveOAuth2Api": { "id": "PeCnFB1tlQ4RoVte", "name": "Google Drive account" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pipefy.com/graphql",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer eyJhbGciOiJIUzUxMiJ9.eyJpc3MiOiJQaXBlZnkiLCJpYXQiOjE3NzAxNDY1MjAsImp0aSI6Ijg2MDhiN2JlLTAzYmUtNDJiOS05Y2QwLTU1ZDcyZjUzNGY0MSIsInN1YiI6MzA3NDA4NzE1LCJ1c2VyIjp7ImlkIjozMDc0MDg3MTUsImVtYWlsIjoicm9kcmlnby5icmFuZGFvQGxpYmVydGFwcmVjYXRvcmlvLmNvbS5iciJ9LCJ1c2VyX3R5cGUiOiJhdXRoZW50aWNhdGVkIn0.qQ3VnugIxSG99i8bciETPwYAJ3B66Shows-wPr7jebNsd9JcezOQClOEGP-TtFSKHwowu4N-cmE3fcteLE8AVw" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"query\": \"query($pipeId: ID!) { pipe(id: $pipeId) { id name start_form_fields { id label type } } }\",\n  \"variables\": { \"pipeId\": 306945245 }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [ 4140, 220 ],
+      "id": "714c1a24-3a94-4534-858d-179cad1d0670",
+      "name": "Puxando os campos personalizados"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "pipe-id", "name": "pipe_id", "value": 306945245, "type": "number" },
+            { "id": "title-field", "name": "title", "value": "={{ $('Juntar Dados + Linha').first().json.nome || 'Novo lead' }}", "type": "string" },
+            {
+              "id": "fields-attr",
+              "name": "fields_attributes",
+              "value": "={{ [\n  { field_id: \"cliente_database\", field_value: [ $('Juntar Dados + Linha').first().json.dbRecordId ] },\n  { field_id: ($json.data.pipe.start_form_fields[0] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.nome || '' },\n  { field_id: ($json.data.pipe.start_form_fields[1] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.cpf || '' },\n  { field_id: ($json.data.pipe.start_form_fields[2] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.telefone || '' },\n  { field_id: ($json.data.pipe.start_form_fields[3] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.numeroProcesso || '' },\n  { field_id: ($json.data.pipe.start_form_fields[4] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.valorCausa || '' },\n  { field_id: ($json.data.pipe.start_form_fields[5] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.ondeValorEncontrado || '' },\n  { field_id: ($json.data.pipe.start_form_fields[6] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.enteDevedor || '' },\n  { field_id: ($json.data.pipe.start_form_fields[7] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.tribunalEmissor || '' },\n  { field_id: ($json.data.pipe.start_form_fields[8] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.honorariosContratuais || '' },\n  { field_id: ($json.data.pipe.start_form_fields[9] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.honorariosSucumbenciais || '' },\n  { field_id: ($json.data.pipe.start_form_fields[10] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.etapaProcesso || '' },\n  { field_id: ($json.data.pipe.start_form_fields[11] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.dataQualificacao || '' },\n  { field_id: ($json.data.pipe.start_form_fields[12] || {}).id || '', field_value: $('Unificar Link Drive').first().json.driveLink || '' },\n  { field_id: ($json.data.pipe.start_form_fields[13] || {}).id || '', field_value: $('Juntar Dados + Linha').first().json.linkChatGpt || '' }\n] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [ 4340, 220 ],
+      "id": "bf89c67e-17c0-4ac1-867e-215b95a6ec04",
+      "name": "Montar payload Pipefy"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pipefy.com/graphql",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer eyJhbGciOiJIUzUxMiJ9.eyJpc3MiOiJQaXBlZnkiLCJpYXQiOjE3NzAxNDY1MjAsImp0aSI6Ijg2MDhiN2JlLTAzYmUtNDJiOS05Y2QwLTU1ZDcyZjUzNGY0MSIsInN1YiI6MzA3NDA4NzE1LCJ1c2VyIjp7ImlkIjozMDc0MDg3MTUsImVtYWlsIjoicm9kcmlnby5icmFuZGFvQGxpYmVydGFwcmVjYXRvcmlvLmNvbS5iciJ9LCJ1c2VyX3R5cGUiOiJhdXRoZW50aWNhdGVkIn0.qQ3VnugIxSG99i8bciETPwYAJ3B66Shows-wPr7jebNsd9JcezOQClOEGP-TtFSKHwowu4N-cmE3fcteLE8AVw" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"mutation CreateCard($input: CreateCardInput!) { createCard(input: $input) { card { id title url } } }\",\n  \"variables\": {\n    \"input\": {\n      \"pipe_id\": {{ $json.pipe_id }},\n      \"title\": \"{{ $json.title }}\",\n      \"fields_attributes\": {{ JSON.stringify($json.fields_attributes) }}\n    }\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [ 4540, 220 ],
+      "id": "cf5e0e45-0344-4a2e-9154-e39ce73105c4",
+      "name": "Pipefy – Create Card"
+    }
+  ],
+  "connections": {
+    "Webhook Chat Guru": { "main": [ [ { "node": "Preparar Dados", "type": "main", "index": 0 } ] ] },
+    "Preparar Dados": { "main": [ [ { "node": "Consulta Pipefy DB", "type": "main", "index": 0 } ] ] },
+    "Consulta Pipefy DB": { "main": [ [ { "node": "Cliente Existe?", "type": "main", "index": 0 } ] ] },
+    "Cliente Existe?": {
+      "main": [
+        [ { "node": "Criar Cliente DB", "type": "main", "index": 0 } ],
+        [ { "node": "Merge DB", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Criar Cliente DB": { "main": [ [ { "node": "Merge DB", "type": "main", "index": 0 } ] ] },
+    "Merge DB": { "main": [ [ { "node": "Juntar Dados + Linha", "type": "main", "index": 0 } ] ] },
+    "Juntar Dados + Linha": { "main": [ [ { "node": "Drive - Listar Raiz", "type": "main", "index": 0 } ] ] },
+    "Drive - Listar Raiz": { "main": [ [ { "node": "IDs Modelo e Cliente", "type": "main", "index": 0 } ] ] },
+    "IDs Modelo e Cliente": { "main": [ [ { "node": "Criar Pasta Cliente?", "type": "main", "index": 0 } ] ] },
+    "Criar Pasta Cliente?": {
+      "main": [
+        [ { "node": "Drive - Criar Pasta Cliente", "type": "main", "index": 0 } ],
+        [ { "node": "Juntar clientFolderId", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Drive - Criar Pasta Cliente": { "main": [ [ { "node": "Após Criar Pasta Cliente", "type": "main", "index": 0 } ] ] },
+    "Após Criar Pasta Cliente": { "main": [ [ { "node": "Juntar clientFolderId", "type": "main", "index": 0 } ] ] },
+    "Juntar clientFolderId": { "main": [ [ { "node": "Drive - Listar Pasta Cliente", "type": "main", "index": 0 } ] ] },
+    "Drive - Listar Pasta Cliente": { "main": [ [ { "node": "Verificar Pasta Processo", "type": "main", "index": 0 } ] ] },
+    "Verificar Pasta Processo": { "main": [ [ { "node": "Criar Pasta Processo?", "type": "main", "index": 0 } ] ] },
+    "Criar Pasta Processo?": {
+      "main": [
+        [ { "node": "Drive - Criar Subpasta Processo", "type": "main", "index": 0 } ],
+        [ { "node": "Usar Pasta Existente", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Drive - Criar Subpasta Processo": { "main": [ [ { "node": "Após Criar Subpasta", "type": "main", "index": 0 } ] ] },
+    "Após Criar Subpasta": { "main": [ [ { "node": "Unificar Link Drive", "type": "main", "index": 0 } ] ] },
+    "Usar Pasta Existente": { "main": [ [ { "node": "Unificar Link Drive", "type": "main", "index": 0 } ] ] },
+    "Unificar Link Drive": {
+      "main": [
+        [
+          { "node": "Drive - Listar Modelos", "type": "main", "index": 0 },
+          { "node": "Puxando os campos personalizados", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Drive - Listar Modelos": { "main": [ [ { "node": "Preparar Nome Arquivos", "type": "main", "index": 0 } ] ] },
+    "Preparar Nome Arquivos": { "main": [ [ { "node": "Drive - Copiar Modelos", "type": "main", "index": 0 } ] ] },
+    "Puxando os campos personalizados": { "main": [ [ { "node": "Montar payload Pipefy", "type": "main", "index": 0 } ] ] },
+    "Montar payload Pipefy": { "main": [ [ { "node": "Pipefy – Create Card", "type": "main", "index": 0 } ] ] }
+  }
+}
